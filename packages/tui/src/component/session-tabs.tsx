@@ -46,14 +46,29 @@ const glowTextColor = (base: RGBA, glow: RGBA, index: number, width: number) =>
   tint(base, glow, 0.12 * unreadGlowIntensity(index, width))
 
 export function SessionTabs(
-  props: { controller?: SessionTabsController; animations?: boolean; orientation?: "horizontal" | "vertical" } = {},
+  props: {
+    controller?: SessionTabsController
+    animations?: boolean
+    orientation?: "horizontal" | "vertical"
+    verticalMarker?: "number" | "status"
+  } = {},
 ) {
   if (props.orientation === "vertical")
-    return <VerticalSessionTabs controller={props.controller} animations={props.animations} />
+    return (
+      <VerticalSessionTabs
+        controller={props.controller}
+        animations={props.animations}
+        marker={props.verticalMarker}
+      />
+    )
   return <HorizontalSessionTabs controller={props.controller} animations={props.animations} />
 }
 
-function VerticalSessionTabs(props: { controller?: SessionTabsController; animations?: boolean }) {
+function VerticalSessionTabs(props: {
+  controller?: SessionTabsController
+  animations?: boolean
+  marker?: "number" | "status"
+}) {
   const tabs = props.controller ?? useSessionTabs()
   const data = useData()
   const theme = useTheme("elevated")
@@ -140,7 +155,16 @@ function VerticalSessionTabs(props: { controller?: SessionTabsController; animat
                 const value = session()
                 return value ? data.project.get(value.projectID) : undefined
               })
-              const numberWidth = () => String(index() + 1).length + 1
+              const marker = () => {
+                if (props.marker !== "status") return String(index() + 1)
+                if (tab === NEW_SESSION_TAB) return "+"
+                if (status().attention) return "!"
+                if (status().unread === "error") return "×"
+                if (status().busy) return "●"
+                if (status().unread === "activity") return "◆"
+                return "·"
+              }
+              const numberWidth = () => (props.marker === "status" ? 2 : String(index() + 1).length + 1)
               const titleWidth = () => Math.max(1, width() - numberWidth() - 2 - (hovered() === tab.sessionID ? 1 : 0))
               const title = () => tab.title ?? "Untitled session"
               const visibleTitle = createMemo(() => Locale.takeWidth(title(), titleWidth()))
@@ -311,7 +335,7 @@ function VerticalSessionTabs(props: { controller?: SessionTabsController; animat
                         selectable={false}
                         attributes={selected() ? TextAttributes.BOLD : undefined}
                       >
-                        {index() + 1}
+                        {marker()}
                       </text>
                       <text
                         width={titleWidth()}

@@ -34,6 +34,7 @@ import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../pro
 import { usePromptStash } from "../../prompt/stash"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
+import { SessionNavigationSheet, type SessionNavigationSheetRef } from "./session-navigation-sheet"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
 import { Locale } from "../../util/locale"
 import { errorMessage } from "../../util/error"
@@ -208,6 +209,8 @@ export function Prompt(props: PromptProps) {
   })
   const editorContextLabelState = createMemo(() => editor.labelState())
   const [auto, setAuto] = createSignal<AutocompleteRef>()
+  const [sessionSheet, setSessionSheet] = createSignal<SessionNavigationSheetRef>()
+  const sheetVisible = () => !!auto()?.visible || !!sessionSheet()?.visible
   const move = usePromptMove({
     projectID: () =>
       (props.sessionID ? data.session.get(props.sessionID)?.projectID : undefined) ?? data.location.info()?.project.id,
@@ -411,7 +414,7 @@ export function Prompt(props: PromptProps) {
         palette: undefined,
         enabled: status() === "running",
         run: () => {
-          if (auto()?.visible) return
+          if (sheetVisible()) return
           if (!input.focused) return
           // TODO: this should be its own command
           if (store.mode === "shell") {
@@ -442,7 +445,7 @@ export function Prompt(props: PromptProps) {
         palette: undefined,
         enabled: status() === "running",
         run: () => {
-          if (auto()?.visible) return
+          if (sheetVisible()) return
           if (!input.focused) return
           if (!props.sessionID) return
 
@@ -619,7 +622,7 @@ export function Prompt(props: PromptProps) {
       ...input.traits,
       ...computePromptTraits({
         mode: store.mode,
-        autocompleteVisible: !!auto()?.visible,
+        autocompleteVisible: sheetVisible(),
       }),
     }
   })
@@ -806,7 +809,7 @@ export function Prompt(props: PromptProps) {
           inputTarget() !== undefined &&
           !props.disabled &&
           store.mode === "normal" &&
-          !auto()?.visible &&
+          !sheetVisible() &&
           input?.visualCursor.offset === 0
         )
       })(),
@@ -851,7 +854,7 @@ export function Prompt(props: PromptProps) {
       target: inputTarget,
       enabled: (() => {
         cursorVersion()
-        return inputTarget() !== undefined && !props.disabled && !auto()?.visible && input !== undefined
+        return inputTarget() !== undefined && !props.disabled && !sheetVisible() && input !== undefined
       })(),
       commands: [
         {
@@ -887,7 +890,7 @@ export function Prompt(props: PromptProps) {
       target: inputTarget,
       enabled: (() => {
         cursorVersion()
-        return inputTarget() !== undefined && !props.disabled && !auto()?.visible && input !== undefined
+        return inputTarget() !== undefined && !props.disabled && !sheetVisible() && input !== undefined
       })(),
       commands: [
         {
@@ -947,7 +950,7 @@ export function Prompt(props: PromptProps) {
     }
     if (props.disabled) return false
     if (move.creating()) return false
-    if (auto()?.visible) return false
+    if (sheetVisible()) return false
     const trimmed = store.prompt.text.trim()
     if (!trimmed) return delivery === "steer" ? (await props.onEmptySubmit?.()) === true : false
     if (
@@ -1439,7 +1442,13 @@ export function Prompt(props: PromptProps) {
               onContentChange={() => {
                 const value = input.plainText
                 setStore("prompt", "text", value)
-                auto()?.onInput(value)
+                if (value.startsWith("|")) {
+                  if (auto()?.visible) auto()?.onInput(value)
+                  sessionSheet()?.onInput(value)
+                } else {
+                  sessionSheet()?.onInput(value)
+                  auto()?.onInput(value)
+                }
                 syncExtmarksWithPromptParts()
                 setCursorVersion((value) => value + 1)
               }}
@@ -1686,6 +1695,14 @@ export function Prompt(props: PromptProps) {
         fileStyleId={fileStyleId}
         agentStyleId={agentStyleId}
         promptPartTypeId={() => promptPartTypeId}
+      />
+      <SessionNavigationSheet
+        sessionID={props.sessionID}
+        ref={(value) => setSessionSheet(() => value)}
+        anchor={() => anchor}
+        input={() => input}
+        setPrompt={(callback) => setStore("prompt", produce(callback))}
+        value={store.prompt.text}
       />
     </>
   )

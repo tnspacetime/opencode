@@ -35,3 +35,10 @@ UPCOMING_CHANGELOG.md
 logs/
 *.bun-build
 tsconfig.tsbuildinfo
+
+.runtime
+
+# Local POC notes
+/IMPLEMENTATION_PLAN.md
+/PRIVATE_PRIMITIVES.md
+/SESSION_NAVIGATOR_POC.md

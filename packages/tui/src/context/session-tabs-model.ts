@@ -12,6 +12,11 @@ export type SessionTabHistory = {
   index: number
 }
 
+export type SessionTabRecent = {
+  current: string | undefined
+  previous: string | undefined
+}
+
 export function sessionTabComplete(unread: SessionTabUnread | undefined, busy: boolean) {
   return unread === "activity" && !busy
 }
@@ -105,6 +110,16 @@ export function recordSessionTabHistory(history: SessionTabHistory, sessionID: s
   if (history.entries[history.index] === sessionID) return history
   const entries = [...history.entries.slice(0, history.index + 1), sessionID].slice(-SESSION_TAB_HISTORY_LIMIT)
   return { entries, index: entries.length - 1 }
+}
+
+export function recordSessionTabRecent(recent: SessionTabRecent, sessionID: string): SessionTabRecent {
+  if (recent.current === sessionID) return recent
+  return { current: sessionID, previous: recent.current }
+}
+
+export function previousSessionTab(recent: SessionTabRecent, tabs: readonly SessionTab[]): SessionTab | undefined {
+  if (!recent.previous || recent.previous === recent.current) return undefined
+  return tabs.find((tab) => tab.sessionID === recent.previous)
 }
 
 export function moveSessionTabHistory(

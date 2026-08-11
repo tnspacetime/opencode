@@ -54,6 +54,9 @@ import { Reconnecting } from "./component/reconnecting"
 import { MigrationOverlay } from "./component/migration-overlay"
 import { DataProvider, useData } from "./context/data"
 import { SessionTabsProvider, useSessionTabs } from "./context/session-tabs"
+import { SessionNavigatorProvider, useSessionNavigator } from "./context/session-navigator"
+import { SessionWorkspaceProvider, nextSessionLayout, useSessionWorkspace } from "./context/session-workspace"
+import { SessionSplitProvider, useSessionSplit } from "./context/session-split"
 import { LocationProvider, useLocation } from "./context/location"
 import { LocalProvider, useLocal } from "./context/local"
 import { PermissionProvider } from "./context/permission"
@@ -70,11 +73,11 @@ import { DialogAgent } from "./component/dialog-agent"
 import { DialogSessionList } from "./component/dialog-session-list"
 import { DialogOpen } from "./component/dialog-open"
 import { SessionTabs } from "./component/session-tabs"
-import { sessionTabsFitVertically } from "./ui/layout"
+import { SessionNavigatorSidebar } from "./component/session-navigator-sidebar"
 import { ThemeErrorToast } from "./component/theme-error-toast"
 import { ThemeProvider, useTheme, useThemes } from "./context/theme"
 import { Home } from "./routes/home"
-import { Session } from "./routes/session"
+import { SingleSession, SplitSession } from "./routes/session"
 import { PromptHistoryProvider } from "./prompt/history"
 import { FrecencyProvider } from "./prompt/frecency"
 import { PromptStashProvider } from "./prompt/stash"
@@ -100,7 +103,12 @@ import { StorageProvider } from "./context/storage"
 
 registerOpencodeSpinner()
 
-const appGlobalBindingCommands = ["session.list", "session.new", "open.menu"] as const
+const appGlobalBindingCommands = [
+  "session.list",
+  "session.new",
+  "open.menu",
+  "session.navigator.visibility.toggle",
+] as const
 
 const sessionTabBindingCommands = [
   "session.tab.next",
@@ -109,6 +117,7 @@ const sessionTabBindingCommands = [
   "session.tab.previous_unread",
   "session.tab.close",
   "session.tab.reopen",
+  "session.tab.previous_recent",
   "session.tab.select.1",
   "session.tab.select.2",
   "session.tab.select.3",
@@ -359,40 +368,46 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                 <DataProvider>
                                                   <LocationProvider>
                                                     <SessionTabsProvider>
-                                                      <ThemeProvider mode={mode}>
-                                                        <ThemeErrorToast />
-                                                        <LocalProvider>
-                                                          <PromptStashProvider>
-                                                            <DialogProvider>
-                                                              <FrecencyProvider>
-                                                                <PromptHistoryProvider>
-                                                                  <PromptRefProvider>
-                                                                    <EditorContextProvider>
-                                                                      <AttentionProvider>
-                                                                        <PluginProvider
-                                                                          packages={input.packages}
-                                                                          directories={pluginDirectories}
-                                                                        >
-                                                                          <App
-                                                                            pair={
-                                                                              input.server.endpoint.auth
-                                                                                ? input.server.endpoint.auth
-                                                                                : {
-                                                                                    username: "opencode",
-                                                                                    password: "",
+                                                      <SessionNavigatorProvider>
+                                                        <ThemeProvider mode={mode}>
+                                                          <ThemeErrorToast />
+                                                          <LocalProvider>
+                                                            <PromptStashProvider>
+                                                              <DialogProvider>
+                                                                <FrecencyProvider>
+                                                                  <PromptHistoryProvider>
+                                                                    <PromptRefProvider>
+                                                                      <EditorContextProvider>
+                                                                        <AttentionProvider>
+                                                                          <PluginProvider
+                                                                            packages={input.packages}
+                                                                            directories={pluginDirectories}
+                                                                          >
+                                                                            <SessionWorkspaceProvider>
+                                                                              <SessionSplitProvider>
+                                                                                <App
+                                                                                  pair={
+                                                                                    input.server.endpoint.auth
+                                                                                      ? input.server.endpoint.auth
+                                                                                      : {
+                                                                                          username: "opencode",
+                                                                                          password: "",
+                                                                                        }
                                                                                   }
-                                                                            }
-                                                                          />
-                                                                        </PluginProvider>
-                                                                      </AttentionProvider>
-                                                                    </EditorContextProvider>
-                                                                  </PromptRefProvider>
-                                                                </PromptHistoryProvider>
-                                                              </FrecencyProvider>
-                                                            </DialogProvider>
-                                                          </PromptStashProvider>
-                                                        </LocalProvider>
-                                                      </ThemeProvider>
+                                                                                />
+                                                                              </SessionSplitProvider>
+                                                                            </SessionWorkspaceProvider>
+                                                                          </PluginProvider>
+                                                                        </AttentionProvider>
+                                                                      </EditorContextProvider>
+                                                                    </PromptRefProvider>
+                                                                  </PromptHistoryProvider>
+                                                                </FrecencyProvider>
+                                                              </DialogProvider>
+                                                            </PromptStashProvider>
+                                                          </LocalProvider>
+                                                        </ThemeProvider>
+                                                      </SessionNavigatorProvider>
                                                     </SessionTabsProvider>
                                                   </LocationProvider>
                                                 </DataProvider>
@@ -445,6 +460,10 @@ function App(props: { pair?: DialogPairCredentials }) {
   const dialog = useDialog()
   const local = useLocal()
   const sessionTabs = useSessionTabs()
+  const sessionNavigator = useSessionNavigator()
+  const sessionWorkspace = useSessionWorkspace()
+  const sessionSplit = useSessionSplit()
+  const sessionNavigation = sessionNavigator.navigation
   const keymap = Keymap.use()
   const event = useEvent()
   const client = useClient()
@@ -512,9 +531,10 @@ function App(props: { pair?: DialogPairCredentials }) {
   const terminalTitleEnabled = () => config.data.terminal?.title ?? true
   const copyOnSelectEnabled = () => config.data.terminal?.copy_on_select ?? process.platform !== "win32"
   const pasteSummaryEnabled = () => config.data.prompt?.paste !== "full"
-  const tabsVertical = () => config.data.tabs.layout === "vertical" && sessionTabsFitVertically(dimensions().width)
   const tabsVisible = () =>
     sessionTabs.enabled() && (sessionTabs.tabs().length > 0 || sessionTabs.newTab()) && route.data.type !== "plugin"
+  const orderedSessionSummaries = sessionNavigator.summaries
+  const navigatorUpdate = (operation: Promise<void>) => void operation.catch(toast.error)
 
   createEffect(() => {
     renderer.useMouse = config.data.mouse
@@ -674,7 +694,7 @@ function App(props: { pair?: DialogPairCredentials }) {
         category: "Session",
         palette: undefined,
         enabled: sessionTabs.enabled,
-        run: () => sessionTabs.cycle(1),
+        run: () => sessionNavigator.cycle(1),
       },
       {
         name: "session.tab.previous",
@@ -682,7 +702,7 @@ function App(props: { pair?: DialogPairCredentials }) {
         category: "Session",
         palette: undefined,
         enabled: sessionTabs.enabled,
-        run: () => sessionTabs.cycle(-1),
+        run: () => sessionNavigator.cycle(-1),
       },
       {
         name: "session.tab.next_unread",
@@ -713,6 +733,27 @@ function App(props: { pair?: DialogPairCredentials }) {
         category: "Session",
         enabled: sessionTabs.enabled,
         run: () => sessionTabs.reopen(),
+      },
+      {
+        name: "session.tab.previous_recent",
+        title: "Previous selected session",
+        category: "Session",
+        enabled: sessionTabs.enabled,
+        run: () => sessionNavigation.previous(),
+      },
+      {
+        name: "session.layout.cycle",
+        title: `Use ${nextSessionLayout(sessionWorkspace.layout())} session layout`,
+        category: "Session",
+        enabled: () => route.data.type === "session",
+        slash: { name: "session-layout" },
+        run: () => navigatorUpdate(sessionWorkspace.cycleLayout()),
+      },
+      {
+        name: "session.navigator.visibility.toggle",
+        title: sessionNavigator.visible() ? "Hide session navigator" : "Show session navigator",
+        category: "Session",
+        run: () => navigatorUpdate(sessionNavigator.toggleVisible()),
       },
       ...Array.from({ length: 9 }, (_, i) => ({
         name: `session.tab.select.${i + 1}`,
@@ -1144,6 +1185,7 @@ function App(props: { pair?: DialogPairCredentials }) {
   })
 
   event.on("session.deleted", (evt) => {
+    if (sessionSplit.enabled()) return
     if (route.data.type === "session" && route.data.sessionID === evt.data.sessionID) {
       const title = active?.id === evt.data.sessionID ? active.title : undefined
       route.navigate({ type: "home" })
@@ -1206,13 +1248,17 @@ function App(props: { pair?: DialogPairCredentials }) {
       onMouseUp={copyOnSelectEnabled() ? () => Selection.copy(renderer, toast, clipboard) : undefined}
     >
       <box flexGrow={1} minHeight={0} flexDirection="row">
-        <Show when={tabsVisible() && tabsVertical()}>
-          <SessionTabs orientation="vertical" />
+        <Show when={tabsVisible() && sessionNavigator.sidebar()}>
+          <SessionNavigatorSidebar
+            summaries={orderedSessionSummaries}
+            navigation={sessionNavigation}
+            onMove={(sessionID, index) => navigatorUpdate(sessionNavigator.move(sessionID, index))}
+          />
         </Show>
         <box flexGrow={1} minWidth={0} flexDirection="column">
           <Show when={plugins.ready()}>
             <box flexGrow={1} minHeight={0} flexDirection="column">
-              <Show when={tabsVisible() && !tabsVertical()}>
+              <Show when={tabsVisible() && !sessionNavigator.sidebar() && !sessionNavigator.hidden()}>
                 <SessionTabs />
               </Show>
               <Switch>
@@ -1220,9 +1266,21 @@ function App(props: { pair?: DialogPairCredentials }) {
                   <Home />
                 </Match>
                 <Match when={route.data.type === "session"}>
-                  <Show when={route.data.type === "session" ? route.data.sessionID : undefined} keyed>
-                    {(_) => <Session />}
-                  </Show>
+                  <Switch>
+                    <Match when={sessionWorkspace.layout() === "split"}>
+                      <SplitSession />
+                    </Match>
+                    <Match when={sessionWorkspace.layout() === "focus"}>
+                      <Show when={route.data.type === "session" ? route.data.sessionID : undefined} keyed>
+                        {(_) => <SingleSession />}
+                      </Show>
+                    </Match>
+                    <Match when={sessionWorkspace.layout() === "native"}>
+                      <Show when={route.data.type === "session" ? route.data.sessionID : undefined} keyed>
+                        {(_) => <SingleSession />}
+                      </Show>
+                    </Match>
+                  </Switch>
                 </Match>
                 <Match when={route.data.type === "plugin"}>
                   <PluginRoute

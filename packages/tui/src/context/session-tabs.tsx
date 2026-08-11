@@ -17,11 +17,14 @@ import {
   NEW_SESSION_TAB_TITLE,
   openSessionTab,
   recordClosedSessionTab,
+  recordSessionTabRecent,
   recordSessionTabHistory,
   reopenSessionTab,
+  previousSessionTab,
   type ClosedSessionTab,
   type SessionTab,
   type SessionTabHistory,
+  type SessionTabRecent,
   type SessionTabUnread,
 } from "./session-tabs-model"
 
@@ -62,6 +65,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
     const fallback = empty()
     const [promptPulses, setPromptPulses] = createSignal<Record<string, number>>({})
     let history: SessionTabHistory = { entries: [], index: -1 }
+    let recent: SessionTabRecent = { current: undefined, previous: undefined }
     // User-closed tabs eligible for reopening; in-memory like history, deleted sessions pruned.
     let closedTabs: ClosedSessionTab[] = []
 
@@ -130,6 +134,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
       if (!enabled()) return
       if (route.data.type !== "session" || route.data.sessionID === "dummy") return
       const sessionID = root(route.data.sessionID)
+      recent = recordSessionTabRecent(recent, sessionID)
       history = recordSessionTabHistory(history, sessionID)
       const fallback = newTab() ? NEW_SESSION_TAB_TITLE : undefined
       const tabs = openSessionTab(state().tabs, {
@@ -294,6 +299,13 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
           Boolean(state().unread[tab.sessionID] || status(tab.sessionID).attention),
         )
         if (tab) route.navigate({ type: "session", sessionID: tab.sessionID })
+      },
+      previous() {
+        if (!enabled()) return
+        const active = current()
+        const fallback = moveSessionTabHistory(history, state().tabs, active, -1).sessionID
+        const target = previousSessionTab(recent, state().tabs)?.sessionID ?? fallback
+        if (target) route.navigate({ type: "session", sessionID: target })
       },
       selectIndex(index: number) {
         if (!enabled()) return

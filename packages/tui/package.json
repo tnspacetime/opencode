@@ -35,6 +35,7 @@
     "./runtime": "./src/runtime.tsx",
     "./terminal-win32": "./src/terminal-win32.ts",
     "./context/keymap": "./src/context/keymap.tsx",
+    "./session-navigation": "./src/session-navigation.ts",
     "./prompt/content": "./src/prompt/content.ts",
     "./prompt/display": "./src/prompt/display.ts",
     "./parsers-config": "./src/parsers-config.ts",
